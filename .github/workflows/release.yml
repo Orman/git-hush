@@ -11,39 +11,46 @@ jobs:
   build:
     needs: test
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
-          - { os: macos-latest, target: x86_64-apple-darwin }
-          - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: ubuntu-latest, targets: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, targets: aarch64-unknown-linux-musl }
+          - { os: windows-latest, targets: x86_64-pc-windows-msvc }
+          # One machine for both Mac builds, so there's only one queue to wait in.
+          - { os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
     env:
-      TARGET: ${{ matrix.target }}
+      TARGETS: ${{ matrix.targets }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check that the tag matches Cargo.toml
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
-      - run: rustup update stable && rustup default stable && rustup target add "$TARGET"
-      - run: cargo build --release --locked --target "$TARGET" --target-dir target
-      - name: Package
+      - run: rustup update stable && rustup default stable && rustup target add $TARGETS
+      - name: Mac tests
+        if: runner.os == 'macOS'
+        run: cargo test --locked
+      - name: Build and package
         run: |
-          mkdir dist pkg
-          cp README.md LICENSE pkg/
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp "target/$TARGET/release/"{git-hush,git-remote-hush}.exe pkg/
-            cd pkg && 7z a "../dist/git-hush-$TARGET.zip" .
-          else
-            cp "target/$TARGET/release/"{git-hush,git-remote-hush} pkg/
-            tar -czf "dist/git-hush-$TARGET.tar.gz" -C pkg .
-          fi
-      - uses: actions/upload-artifact@v4
+          mkdir dist
+          for t in $TARGETS; do
+            cargo build --release --locked --target "$t" --target-dir target
+            rm -rf pkg && mkdir pkg
+            cp README.md LICENSE pkg/
+            if [ "$RUNNER_OS" = Windows ]; then
+              cp "target/$t/release/"{git-hush,git-remote-hush}.exe pkg/
+              (cd pkg && 7z a "../dist/git-hush-$t.zip" .)
+            else
+              cp "target/$t/release/"{git-hush,git-remote-hush} pkg/
+              tar -czf "dist/git-hush-$t.tar.gz" -C pkg .
+            fi
+          done
+      - uses: actions/upload-artifact@v6
         with:
-          name: ${{ matrix.target }}
+          name: ${{ matrix.os }}
           path: dist/*
   publish:
     needs: build
@@ -53,9 +60,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
+      - name: Check that nothing is missing
+        run: test "$(ls dist | wc -l)" -eq 5
       - run: cd dist && sha256sum -- * > SHA256SUMS
       - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --generate-notes
