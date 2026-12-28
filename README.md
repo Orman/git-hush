@@ -10,7 +10,11 @@ You keep using `git push`, `git pull` and `git clone`. The host only stores encr
 
 You need git 2.31 or newer.
 
-**Mac and Linux:**
+**Install with Rust for now** (ready-made downloads are coming soon):
+
+    cargo install --git https://github.com/Orman/git-hush
+
+**Mac and Linux (not available yet):**
 
     curl -fsSL https://raw.githubusercontent.com/Orman/git-hush/main/install.sh | sh
 
