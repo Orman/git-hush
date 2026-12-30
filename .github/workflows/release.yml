@@ -17,8 +17,8 @@ jobs:
           - { os: ubuntu-latest, targets: x86_64-unknown-linux-musl }
           - { os: ubuntu-24.04-arm, targets: aarch64-unknown-linux-musl }
           - { os: windows-latest, targets: x86_64-pc-windows-msvc }
-          # One machine for both Mac builds, so there's only one queue to wait in.
-          - { os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
+          # One machine for both Mac builds. Intel, because the Apple Silicon queue often times out.
+          - { os: macos-26-intel, targets: aarch64-apple-darwin x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
